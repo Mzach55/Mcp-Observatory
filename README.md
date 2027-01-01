@@ -1,13 +1,28 @@
 # MCP Observatory
 
-Which saved calls would a new version of an MCP server reject? Compare two tool catalogs and check the same inputs against both. Everything runs locally. No server process, model, credentials or telemetry are involved in the comparison.
+Which saved calls would a new version of an MCP server reject? Compare two tool catalogs and check the same inputs against both. Everything runs locally. The comparison uses no MCP server connection, model, credentials or telemetry.
 
-## Try a breaking change
+## Compare local files
 
-Use Node.js 24.12+ and npm. Run these commands from the checkout.
+Use Node.js 24.12+ and npm. From a fresh checkout run
 
 ```sh
 npm ci
+npm run dev -- --host 127.0.0.1
+```
+
+Open the printed URL. **Compare** accepts two [catalogs and an optional saved-call file](#bring-your-own-snapshots). Choose or drop one UTF-8 JSON file per slot, up to 1 MiB each. To try it without preparing files, choose **Load Dispatch example**.
+
+1. Choose **Compare catalogs**. Search for `quote_rate` and expand **Compare values** at the enum change. The candidate dropped `rush`. **Inspect schemas** shows the tool’s declared schemas, including unchanged fields. Previews longer than 16,000 characters are truncated.
+2. Choose **View tool calls**, then **storefront**. Call #1 failed the candidate’s enum at `/service`. Switch to **All tools** to see the other rejected call. Baseline issues and unchecked calls have separate outcomes.
+3. Choose **Change files**. Replace just the candidate with [revised.json](examples/dispatch/revised.json) and compare again. Both recorded failures disappear. Two findings still need review.
+4. **Export JSON** saves the complete version 1 report, even when filters are active. It matches the CLI’s `--json` output for the same inputs.
+
+The browser keeps selections in memory until you clear them, leave Compare or reload. A worker reads and checks the files locally. You can cancel it. If the 15-second time limit expires, try smaller catalogs or run the CLI. A cancelled or failed comparison produces no partial report. Use trusted, sanitized data and read the [privacy limits](#scope-and-limits) before sharing a screen or report.
+
+## Try a breaking change
+
+```sh
 node src/cli.ts diff examples/v1.json examples/v2.json examples/calls.json
 ```
 
@@ -21,7 +36,7 @@ BREAKING "read_note" required-added "/inputSchema/required" "workspace" string
   Supply this field on every call or keep it optional during migration.
 ```
 
-Run `npm run dev -- --host 127.0.0.1` and open the printed URL to explore the fictional examples. Expand **Compare schemas**, select the second read, then choose **Add workspace**. The demo checks an edited copy containing `"workspace": "demo"`. A valid request can still ask for a nonexistent note. Only the server could tell you whether that lookup succeeded.
+Choose **Notebook** in the browser or open `/#notebook`. Expand **Compare schemas**, select the second read, then choose **Add workspace**. The demo checks an edited copy containing `"workspace": "demo"`. A valid request can still ask for a nonexistent note. Only the server could tell you whether that lookup succeeded.
 
 ## Which integration needs a fix?
 
@@ -107,10 +122,10 @@ Notebook is **incomparable**. A request without workspace fails v2. A request wi
 
 - **Structural rules.** Exact tool names, added and removed tools, informational title and description edits. Recurse through explicitly typed objects and homogeneous arrays, including required fields, boolean additional-property policies, item schemas and length bounds. A nested requirement applies when its parent is present. A typed optional field on an open object may reject existing extra values. Object property-count interactions remain conservative.
 - **Value rules.** Compare type sets including simple unions, integer versus number, inclusive and exclusive intervals, Unicode code-point lengths, and scalar enum and const choices filtered through Ajv. Integer-valued numbers count as integers. Comparisons use parsed JavaScript numbers, so decimal rounding can erase distinctions. Avoid precision-sensitive data. Reordering properties, required fields, union types or enum choices does not change results.
-- **Evidence.** Inclusion uses sufficient rules or exhaustive finite scalar validation. A search can refute inclusion only with a value checked against both complete schemas. A failed search leaves uncertainty. Search uses fixed samples and boundaries, a small required-field filler and bounded arrays. The optional input finding field `counterexample` contains synthetic arguments only for a verified zero at a changed numeric range with no extra siblings needed. Schema-provided enum and const values stay internal. No synthetic example is executed or counted as a call.
+- **Evidence.** Inclusion uses sufficient rules or exhaustive finite scalar validation. A search can refute inclusion only with a value checked against both complete schemas. A failed search leaves uncertainty. Search uses fixed samples and boundaries, a small required-field filler and bounded arrays. The optional input finding field `counterexample` contains synthetic arguments only for a verified zero at a changed numeric range with no extra siblings needed. The report omits enum and const literals. No synthetic example is executed or counted as a call.
 - **Validation boundary.** Ajv uses the [MCP default JSON Schema 2020-12 dialect](https://modelcontextprotocol.io/specification/2026-07-28/basic). The only allowed pattern is the notebook’s fixed `\S`. Other dialects, references, composition, conditionals, formats, arbitrary patterns, schema-valued additional properties, unevaluated keywords, tuples, contains, uniqueness, multipleOf and unknown keywords require review. No reference resolution. Some supported combinations can be validated on calls but have unknown relationships. This is a bounded checker with no general satisfiability guarantee.
-- **Privacy.** Use synthetic or sanitized local files. Reports omit recorded argument values but include tool names, consumer IDs, field paths, types, bounds, call indices and sometimes a generated example. Treat these as potentially sensitive. The CLI accepts explicit paths to regular files. Choose trusted local storage because OS links and mounted drives can redirect paths. The demo accepts no file or server input.
-- **Bounds.** Each UTF-8 file is limited to 1 MiB, 20,000 JSON values and 24 nesting levels. Each catalog allows 128 tools. Each schema allows 1,024 values and 128 entries per container. Keys and tool names are limited to 128 UTF-16 units, strings to 8,192, numbers to JavaScript precision and safe integer magnitude. Maximum 1,000 calls, 2,048 findings, 1,024 distinct compiled schemas per comparison and 2 MiB rendered CLI output. Use unique JSON keys. These checks reduce resource use and do not provide process isolation. Use trusted snapshots and review [Ajv’s security guidance](https://ajv.js.org/security.html) before accepting untrusted schemas.
+- **Privacy.** Use synthetic or sanitized local files. Reports omit recorded argument values but include tool names, consumer IDs, field paths, types, bounds, call indices and sometimes a generated example. Treat these as potentially sensitive. The CLI accepts explicit paths to regular files. Choose trusted local storage because OS links and mounted drives can redirect paths. The browser shows filenames locally. Opening a schema preview can reveal literal values and descriptions. Filenames, schema previews and raw calls are excluded from JSON downloads. The application neither uploads files nor invokes tools.
+- **Bounds.** Each UTF-8 file is limited to 1 MiB, 20,000 JSON values and 24 nesting levels. Each catalog allows 128 tools. Each schema allows 1,024 values and 128 entries per container. Keys and tool names are limited to 128 UTF-16 units, strings to 8,192, numbers to JavaScript precision and safe integer magnitude. Maximum 1,000 calls, 2,048 findings, 1,024 distinct compiled schemas per comparison and 2 MiB of rendered CLI output or browser report JSON. Use unique JSON keys. These checks reduce resource use and do not provide process isolation. Use trusted snapshots and review [Ajv’s security guidance](https://ajv.js.org/security.html) before accepting untrusted schemas.
 
 ## Develop
 
@@ -120,7 +135,7 @@ npm run build
 npm run test:browser
 ```
 
-The default browser check uses installed Chrome. It starts a temporary loopback preview on a free port and checks the production build against the CLI. Both demos run in light and dark themes with keyboard checks at 1440, 820, 390 and 320 pixels. Chrome screenshots go to ignored `artifacts/`. The preview stops on exit.
+The default browser check uses installed Chrome. It starts a temporary loopback preview on a free port and checks the production build against the CLI. The checks exercise file selection, drag and drop, cancellation, malformed input, filtering and an actual JSON download. Compare and both demos run in light and dark themes with keyboard checks at 1440, 820, 390 and 320 pixels. Chrome screenshots go to ignored `artifacts/`. The preview stops on exit.
 
 ### Check a Mac with WebKit
 
@@ -130,12 +145,12 @@ Use [macOS 14 or later](https://playwright.dev/docs/intro#system-requirements), 
 npm ci && PLAYWRIGHT_BROWSERS_PATH=0 npm run verify:webkit
 ```
 
-The command installs locked dependencies, runs the Node tests and production build, downloads the matching [Playwright WebKit](https://playwright.dev/docs/browsers#webkit) build locally under `node_modules` and tests both demos. The initial setup requires internet access. Playwright runs its own WebKit build. Test Safari separately for Safari-specific behavior.
+The command installs locked dependencies, runs the Node tests and production build, downloads the matching [Playwright WebKit](https://playwright.dev/docs/browsers#webkit) build locally under `node_modules` and tests Compare and both demos. The initial setup requires internet access. Playwright runs its own WebKit build. Test Safari separately for Safari-specific behavior.
 
 A successful Mac run prints `darwin arm64` or `darwin x64`, the Node and WebKit versions, and four passing widths ending with `webkit 320 passed`. The tests check all three Dispatch examples for the expected review exit code 2. A passing verification command itself exits 0. Screenshots go to `artifacts/webkit/`.
 
 To repeat just the WebKit checks after setup and a build, run `PLAYWRIGHT_BROWSERS_PATH=0 npm run test:browser -- webkit`. Reinstalling dependencies with `npm ci` removes the local browser. On Windows, set `$env:PLAYWRIGHT_BROWSERS_PATH = '0'` in PowerShell before running `npm run verify:webkit` for the same local installation.
 
-One strict TypeScript package serves both entry points. [Schema handling](src/schema.ts) bounds and validates snapshots. [Comparison](src/core.ts) combines [recursive rules](src/compatibility.ts), [value sets](src/domains.ts) and [probe construction](src/probes.ts) without I/O, SDK, UI or clock dependencies. [The CLI](src/cli.ts) handles files, rendering and exit codes. [The React demo](web/main.tsx) imports only the fixed [examples](examples/) and the same comparison engine. The dispatch catalogs are hand-authored. The two notebook catalogs came from official TypeScript SDK v2 discovery over in-memory transports. Both used MCP 2025-11-25. The version change belongs to the notebook.
+One strict TypeScript package serves both entry points. [Schema handling](src/schema.ts) bounds and validates snapshots. [Comparison](src/core.ts) combines [recursive rules](src/compatibility.ts), [value sets](src/domains.ts) and [probe construction](src/probes.ts) without I/O, SDK, UI or clock dependencies. [The CLI](src/cli.ts) handles files, rendering and exit codes. [The browser](web/main.tsx) keeps the fixed [examples](examples/) and runs local imports in a [disposable worker](web/worker.ts). The [importer](web/import.ts) and CLI share [JSON decoding and output limits](src/json.ts). [The report view](web/Report.tsx) filters evidence without rerunning the engine. The dispatch catalogs are hand-authored. The two notebook catalogs came from official TypeScript SDK v2 discovery over in-memory transports. Both used MCP 2025-11-25. The version change belongs to the notebook.
 
 For a new rule, add a failing test with one changed contract, a control and a concrete counterexample. Keep unsupported relationships visible. This is a local development preview. No distribution license has been selected.
