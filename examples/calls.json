@@ -1,0 +1,6 @@
+[
+  { "name": "read_note", "arguments": { "id": "release" } },
+  { "name": "read_note", "arguments": { "id": "missing" } },
+  { "name": "search_notes", "arguments": { "query": "Friday" } },
+  { "name": "get_note", "arguments": { "id": "release" } }
+]

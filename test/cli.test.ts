@@ -1,0 +1,75 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const run = (...args: string[]) => spawnSync(process.execPath, ['src/cli.ts', 'diff', ...args], { encoding: 'utf8' })
+const v1 = 'examples/v1.json'
+const v2 = 'examples/v2.json'
+const calls = 'examples/calls.json'
+
+test('human and JSON output preserve findings and omit request data', () => {
+  const text = run(v1, v2, calls)
+  assert.equal(text.status, 1)
+  assert.match(text.stdout, /read_note.*workspace/)
+  assert.match(text.stdout, /2 of 4/)
+  assert.match(text.stdout, /#1.*required.*workspace/)
+  assert.doesNotMatch(text.stdout, /release|Friday/)
+  const json = run(v1, v2, calls, '--json')
+  assert.equal(json.status, 1)
+  assert.equal(JSON.parse(json.stdout).summary.affected, 2)
+  assert.equal(json.stderr, '')
+  assert.equal(run(v1, v2).status, 1)
+  const same = run(v1, v1)
+  assert.equal(same.status, 0)
+  assert.match(same.stdout, /No calls checked/)
+})
+
+test('invalid and incomplete checks exit 2, even alongside a break, without leaking input', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'catalog-'))
+  t.after(() => rmSync(dir, { recursive: true }))
+  const file = join(dir, 'test.json')
+  for (const value of ['{"secret":', '["secret"]', 'secret'.repeat(200000)]) {
+    writeFileSync(file, value)
+    const result = run(v1, file, '--json')
+    assert.equal(result.status, 2)
+    assert.equal(result.stdout, '')
+    assert.doesNotMatch(result.stderr, /secret/)
+    assert.match(result.stderr, /candidate/i)
+  }
+  writeFileSync(file, JSON.stringify([{ name: 'x', inputSchema: { type: 'object', $ref: '#/bad' } }]))
+  const result = run(v1, file, '--json')
+  assert.equal(result.status, 2)
+  assert.equal(JSON.parse(result.stdout).summary.review, 1)
+  assert.equal(run(v1).status, 2)
+  assert.equal(run(v1, 'https://example.invalid').status, 2)
+  assert.equal(run(v1, dir).status, 2)
+})
+
+test('terminal rendering escapes control codes', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'catalog-'))
+  t.after(() => rmSync(dir, { recursive: true }))
+  const file = join(dir, 'test.json')
+  writeFileSync(file, JSON.stringify([{ name: 'a\u001b[31m', inputSchema: { type: 'object' } }]))
+  const result = run(v1, file)
+  assert.doesNotMatch(result.stdout, /\x1b/)
+  assert.match(result.stdout, /\\u001b/)
+})
+
+test('schema diagnostics are bounded and omit hostile property names and compiler output', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'catalog-'))
+  t.after(() => rmSync(dir, { recursive: true }))
+  const file = join(dir, 'input.json')
+  const wide = Object.fromEntries(Array.from({ length: 1000 }, (_, i) => ['field' + i, { type: 'string' }]))
+  for (const properties of [wide, { ['private\u001b[31m']: { type: 234 } }]) {
+    writeFileSync(file, JSON.stringify([{ name: 'x', inputSchema: { type: 'object', properties } }]))
+    const result = run(file, v1)
+    assert.equal(result.status, 2)
+    assert.equal(result.stdout, '')
+    assert.ok(result.stderr.length < 200)
+    assert.match(result.stderr, /Baseline tool #1/)
+    assert.doesNotMatch(result.stderr, /private|\x1b/)
+  }
+})
