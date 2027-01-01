@@ -64,16 +64,18 @@ test('simple enum changes compare scalar sets, ignoring order and preserving typ
   assert.equal(compareCatalogs(baseline, revised).findings[0]?.rule, 'enum-expanded')
 })
 
-test('a substitution, redundant type restriction or interaction stays under review', () => {
-  const compare = (left: unknown, right: unknown) => assert.equal(compareCatalogs(left, right).findings[0]?.severity, 'review')
-  compare(rates(['a', 'b']), rates(['a', 'c']))
-  compare(rates(['a', 1], { type: 'string' }), rates(['a'], { type: 'string' }))
-  compare(rates(['a', 'b'], { const: 'a' }), rates(['a'], { const: 'a' }))
-  compare(rates(['a', 'b'], {}, { maxProperties: 0 }), rates(['a'], {}, { maxProperties: 0 }))
+test('finite scalar sets exclude impossible choices but object counts still require review', () => {
+  const compare = (left: unknown, right: unknown) => compareCatalogs(left, right).relationships[0]?.input
+  assert.equal(compare(rates(['a', 'b']), rates(['a', 'c'])), 'incomparable')
+  assert.equal(compare(rates(['a', 1], { type: 'string' }), rates(['a'], { type: 'string' })), 'equivalent')
+  assert.equal(compare(rates(['a', 'b'], { const: 'a' }), rates(['a'], { const: 'a' })), 'equivalent')
+  const bounded = compareCatalogs(rates(['a', 'b'], {}, { maxProperties: 0 }), rates(['a'], {}, { maxProperties: 0 }))
+  assert.equal(bounded.findings[0]?.severity, 'review')
+  assert.equal(bounded.relationships[0]?.input, 'unknown')
 })
 
 test('integer enums distinguish removed integers from excluded fractions', () => {
   const tiers = (values: number[]) => rates(values, { type: 'integer' })
   assert.equal(compareCatalogs(tiers([1, 2]), tiers([1])).findings[0]?.severity, 'breaking')
-  assert.equal(compareCatalogs(tiers([1, 1.5]), tiers([1])).findings[0]?.severity, 'review')
+  assert.deepEqual(compareCatalogs(tiers([1, 1.5]), tiers([1])).findings, [])
 })

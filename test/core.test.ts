@@ -71,13 +71,14 @@ test('strict vs open objects change the direction of property edits', () => {
   assert.equal(compareCatalogs(catalog(), strict).findings[0]?.rule, 'additional-properties')
 })
 
-test('type, enum, bounds and nested edits get review with concrete validation evidence', () => {
+test('direct restrictions of an unrestricted field have complete validation evidence', () => {
   for (const [constraint, value] of [
     [{ type: 'string' }, 0], [{ enum: [0, false] }, ''], [{ minimum: 1 }, 0],
     [{ minLength: 1 }, ''], [{ maxItems: 0 }, [0]], [{ required: ['x'] }, {}],
   ] as const) {
     const report = compareCatalogs(field({}), field(constraint), [call({ 'a/b~': value })])
-    assert.equal(report.findings[0]?.severity, 'review')
+    assert.equal(report.findings[0]?.severity, 'breaking')
+    assert.equal(report.relationships[0]?.input, 'narrowed')
     assert.equal(report.summary.affected, 1)
   }
   const changed = [{ ...catalog()[0], outputSchema: { type: 'object' } }]

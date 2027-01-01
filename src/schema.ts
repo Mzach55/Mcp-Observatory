@@ -4,15 +4,28 @@ export class InputError extends Error {}
 
 export type ObjectValue = Record<string, unknown>
 export type Schema = ObjectValue & {
-  properties?: Record<string, ObjectValue | boolean>
+  type?: string | string[]
+  properties?: Record<string, Schema | boolean>
+  items?: Schema | boolean
+  enum?: unknown[]
+  minimum?: number
+  maximum?: number
+  exclusiveMinimum?: number
+  exclusiveMaximum?: number
+  minItems?: number
+  maxItems?: number
+  minLength?: number
+  maxLength?: number
   required?: string[]
   additionalProperties?: boolean
 }
 export interface Tool {
   input: Schema
   validate?: ValidateFunction
-  output?: ObjectValue
+  output?: Schema
+  validateOutput?: ValidateFunction
   metadata: ObjectValue
+  documentation: Map<string, string>
 }
 
 export function object(value: unknown): value is ObjectValue {
@@ -48,7 +61,7 @@ export function normalize(data: unknown, label: string) {
 }
 
 const dialect = 'https://json-schema.org/draft/2020-12/schema'
-const simple = new Set(['type', 'title', 'description', 'minimum', 'maximum', 'exclusiveMinimum',
+const simple = new Set(['type', 'minimum', 'maximum', 'exclusiveMinimum',
   'exclusiveMaximum', 'minLength', 'maxLength', 'minItems', 'maxItems', 'minProperties', 'maxProperties'])
 
 function limitSchema(schema: ObjectValue, where: string) {
@@ -64,19 +77,33 @@ function limitSchema(schema: ObjectValue, where: string) {
 }
 
 // Only compile a bounded vocabulary. In particular, never run user-supplied regexes.
-function supported(schema: unknown, root = false): boolean {
+function prepare(schema: unknown, path: string, docs: Map<string, string>, root = false): boolean {
   if (typeof schema === 'boolean') return true
   if (!object(schema)) return false
+  if (schema.$schema !== undefined) {
+    if (!root || schema.$schema !== dialect) return false
+    delete schema.$schema
+  }
+  // Work on normalize's private copy. Field names in a properties map are never annotations.
+  for (const key of ['title', 'description']) {
+    if (typeof schema[key] === 'string') {
+      docs.set(path + segment(key), schema[key])
+      delete schema[key]
+    }
+  }
   if (Array.isArray(schema.required)) schema.required.sort()
+  if (Array.isArray(schema.type)) schema.type.sort()
+  if (Array.isArray(schema.enum)) {
+    schema.enum.sort((x, y) => JSON.stringify(x) < JSON.stringify(y) ? -1 : JSON.stringify(x) > JSON.stringify(y) ? 1 : 0)
+  }
   return Object.entries(schema).every(([key, value]) => {
     if (simple.has(key)) return true
     switch (key) {
-      case '$schema': return root && value === dialect
       case 'pattern': return value === '\\S'
       case 'additionalProperties': return typeof value === 'boolean'
-      case 'items': return supported(value)
+      case 'items': return prepare(value, path + '/items', docs)
       case 'properties': return object(value) && Object.entries(value).every(([field, sub]) =>
-        field !== '__proto__' && supported(sub))
+        field !== '__proto__' && prepare(sub, path + '/properties' + segment(field), docs))
       case 'required': return Array.isArray(value) && value.every(v => typeof v === 'string' && v.length <= 128)
       case 'const': return !object(value) && !Array.isArray(value)
       case 'enum': return Array.isArray(value) && value.length <= 128 &&
@@ -86,37 +113,53 @@ function supported(schema: unknown, root = false): boolean {
   })
 }
 
-export function readCatalog(raw: unknown, label: string) {
+export function validators() {
+  // Ajv's inline required check treats an empty property name as falsy.
+  const ajv = new Ajv2020({
+    logger: false, ownProperties: true, strict: false, validateFormats: false, addUsedSchema: false,
+    loopRequired: 1,
+  })
+  const cache = new Map<string, ValidateFunction>()
+  function compile(schema: Schema | boolean) {
+    const key = JSON.stringify(schema)
+    const cached = cache.get(key)
+    if (cached) return cached
+    if (cache.size >= 1024) throw new InputError('Comparison exceeds the validator limit')
+    try {
+      const validate = ajv.compile(schema)
+      cache.set(key, validate)
+      return validate
+    } catch {
+      throw new InputError('Schema could not be compiled safely')
+    }
+  }
+  return { ajv, compile }
+}
+
+export function readCatalog(raw: unknown, label: string, { ajv, compile }: ReturnType<typeof validators>) {
   const data = normalize(raw, label)
   const list = object(data) && !('nextCursor' in data) ? data.tools : data
   if (!Array.isArray(list) || list.length > 128) throw new InputError(label + ' needs a complete array of up to 128 tools')
   const tools = new Map<string, Tool>()
-  const ajv = new Ajv2020({
-    logger: false, ownProperties: true, strict: false, validateFormats: false, addUsedSchema: false,
-  })
   for (const [index, item] of list.entries()) {
     const where = label + ' tool #' + (index + 1)
     if (!object(item) || !name(item.name)) throw new InputError(where + ' needs a name')
     if (tools.has(item.name)) throw new InputError(where + ' has a duplicate name')
     const { inputSchema, outputSchema, ...metadata } = item
-    function check(value: unknown, key: string): ObjectValue {
-      if (!object(value) || value.type !== 'object') throw new InputError(where + ' needs an object ' + key)
+    function check(value: unknown, key: string): Schema {
+      if (!object(value) || (key === 'inputSchema' && value.type !== 'object')) throw new InputError(where + ' needs an object ' + key)
       limitSchema(value, where + ' ' + key)
+      if (value.$schema !== undefined && typeof value.$schema !== 'string') throw new InputError(where + ' has invalid dialect')
       if (typeof value.$schema === 'string' && value.$schema !== dialect) return value
       if (!ajv.validateSchema(value)) throw new InputError(where + ' has invalid ' + key + ' (' + ajv.errors?.[0]?.keyword + ')')
       return value
     }
     const input = check(inputSchema, 'inputSchema')
     const output = outputSchema === undefined ? undefined : check(outputSchema, 'outputSchema')
-    let validate: ValidateFunction | undefined
-    if (supported(input, true)) {
-      try {
-        validate = ajv.compile(input)
-      } catch {
-        throw new InputError(where + ' inputSchema could not be compiled')
-      }
-    }
-    tools.set(item.name, { input, output, validate, metadata })
+    const documentation = new Map<string, string>()
+    const validate = prepare(input, '/inputSchema', documentation, true) ? compile(input) : undefined
+    const validateOutput = output && prepare(output, '/outputSchema', documentation, true) ? compile(output) : undefined
+    tools.set(item.name, { input, output, validate, validateOutput, metadata, documentation })
   }
   return tools
 }
