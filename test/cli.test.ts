@@ -110,3 +110,32 @@ test('absolute paths with spaces and Unicode produce the same report as relative
   assert.equal(moved.stderr, '')
   assert.equal(moved.stdout, original.stdout)
 })
+
+test('nested batch limit shows a verified synthetic probe without counting a recorded call', () => {
+  const a = 'examples/batches/baseline.json'
+  const b = 'examples/batches/candidate.json'
+  const result = run(a, b)
+  assert.equal(result.status, 1)
+  assert.match(result.stdout, /No calls checked/)
+  assert.match(result.stdout, /pack_batch.*input narrowed/)
+  assert.match(result.stdout, /Synthetic arguments.*"lines":\[\{"quantity":0\}/)
+  assert.equal(run(b, a).status, 0)
+  const json = JSON.parse(run(a, b, '--json').stdout)
+  assert.deepEqual(json.findings[0].counterexample, { lines: [{ quantity: 0 }] })
+  assert.equal(json.summary.affected, 0)
+})
+
+test('output widening blocks without changing call counts or exposing schema literals', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'catalog-'))
+  t.after(() => rmSync(dir, { recursive: true }))
+  const files = [['hidden'], ['hidden', 'private']].map((values, i) => {
+    const file = join(dir, i + '.json')
+    writeFileSync(file, JSON.stringify([{ name: 'read', inputSchema: { type: 'object' }, outputSchema: { enum: values } }]))
+    return file
+  })
+  const text = run(...files)
+  assert.equal(text.status, 1)
+  assert.match(text.stdout, /output widened/)
+  assert.doesNotMatch(text.stdout, /hidden|private/)
+  assert.equal(run(...files.toReversed()).status, 0)
+})

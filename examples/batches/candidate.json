@@ -1,0 +1,23 @@
+{
+  "tools": [
+    {
+      "name": "pack_batch",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "quantity": { "type": "integer", "minimum": 5 }
+              },
+              "required": ["quantity"]
+            }
+          }
+        },
+        "required": ["lines"]
+      }
+    }
+  ]
+}

@@ -33,15 +33,20 @@ function text(report: ReturnType<typeof compareCatalogs>) {
   const { summary, findings, calls } = report
   const quote = (value: string) => JSON.stringify(value)
   const lines = [
-    'MCP Observatory  /  Input compatibility',
-    summary.tools + ' tools  ·  ' + summary.breaking + ' breaking  ·  ' + summary.review + ' for review',
+    'MCP Observatory  /  Contract compatibility',
+    summary.tools + (summary.tools === 1 ? ' tool' : ' tools') + '  ·  ' + summary.breaking + ' breaking  ·  ' + summary.review + ' for review',
     summary.checked ? summary.affected + ' of ' + summary.checked + ' checked calls newly rejected' : 'No calls checked',
   ]
   if (summary.affectedConsumers?.length) lines.push('Affected consumers  ' + summary.affectedConsumers.join(', '))
+  for (const { tool, input, output } of report.relationships) {
+    if (input === 'equivalent' && (!output || output === 'equivalent')) continue
+    lines.push(quote(tool) + '  input ' + input + (output ? '  ·  output ' + output : ''))
+  }
   lines.push('')
   for (const f of findings) {
     lines.push([f.severity.toUpperCase(), quote(f.tool), f.rule, quote(f.path),
       f.field === undefined ? '' : quote(f.field), f.expectedType ?? ''].join(' ').trimEnd(), '  ' + f.message)
+    if (f.counterexample) lines.push('  Synthetic arguments (baseline valid, candidate invalid)  ' + JSON.stringify(f.counterexample))
   }
   for (const c of calls) {
     const describe = (check: typeof c.baseline) => check.reason ? check.reason + ' at ' + (check.path ? quote(check.path) : 'root') : check.state
