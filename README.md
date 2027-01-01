@@ -85,7 +85,21 @@ npm run build
 npm run test:browser
 ```
 
-The browser check requires installed Chrome. It starts a loopback preview of the production build, compares outcomes against the CLI, checks both themes and keyboard interactions at four widths, and saves screenshots in ignored `artifacts/`. It stops the preview on exit.
+The default browser check uses installed Chrome. It starts a temporary loopback preview on a free port and checks the production build against the CLI. Both demos run in light and dark themes with keyboard checks at 1440, 820, 390 and 320 pixels. Chrome screenshots go to ignored `artifacts/`. The preview stops on exit.
+
+### Check a Mac with WebKit
+
+Use [macOS 14 or later](https://playwright.dev/docs/intro#system-requirements), Node.js 24.12+ and npm. Open Terminal in a fresh copy of the source folder containing `package.json`. Leave `node_modules` and `dist` on the original computer. No global Playwright installation or Chrome is required.
+
+```sh
+npm ci && PLAYWRIGHT_BROWSERS_PATH=0 npm run verify:webkit
+```
+
+The command installs locked dependencies, runs the Node tests and production build, downloads the matching [Playwright WebKit](https://playwright.dev/docs/browsers#webkit) build locally under `node_modules` and tests both demos. The initial setup requires internet access. Playwright runs its own WebKit build. Test Safari separately for Safari-specific behavior.
+
+A successful Mac run prints `darwin arm64` or `darwin x64`, the Node and WebKit versions, and four passing widths ending with `webkit 320 passed`. The tests check all three Dispatch examples for the expected review exit code 2. A passing verification command itself exits 0. Screenshots go to `artifacts/webkit/`.
+
+To repeat just the WebKit checks after setup and a build, run `PLAYWRIGHT_BROWSERS_PATH=0 npm run test:browser -- webkit`. Reinstalling dependencies with `npm ci` removes the local browser. On Windows, set `$env:PLAYWRIGHT_BROWSERS_PATH = '0'` in PowerShell before running `npm run verify:webkit` for the same local installation.
 
 One strict TypeScript package serves both entry points. [Schema handling](src/schema.ts) bounds and validates snapshots. [Comparison](src/core.ts) has no I/O, SDK, UI or clock dependencies. [The CLI](src/cli.ts) handles files, rendering and exit codes. [The React demo](web/main.tsx) imports only the fixed [examples](examples/) and the same comparison engine. The dispatch catalogs are hand-authored. The two notebook catalogs came from official TypeScript SDK v2 discovery over in-memory transports. Both used MCP 2025-11-25. The version change belongs to the notebook.
 

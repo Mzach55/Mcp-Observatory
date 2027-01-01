@@ -10,7 +10,8 @@
     "diff": "node src/cli.ts diff",
     "dev": "vite web",
     "build": "tsc --noEmit && vite build web --outDir ../dist --emptyOutDir",
-    "test:browser": "node test/browser.ts"
+    "test:browser": "node test/browser.ts",
+    "verify:webkit": "npm test && npm run build && playwright-core install --no-remove webkit && node test/browser.ts webkit"
   },
   "dependencies": {
     "ajv": "^8.21.0",

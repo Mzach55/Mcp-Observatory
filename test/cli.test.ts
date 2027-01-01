@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -77,13 +77,36 @@ test('schema diagnostics are bounded and omit hostile property names and compile
 test('dispatch identifies consumers without exposing requests and preserves the review exit', () => {
   const dir = 'examples/dispatch/'
   const diff = (to: string, ...flags: string[]) => run(dir + 'baseline.json', dir + to + '.json', dir + 'calls.json', ...flags)
+  const catalogs = run(dir + 'baseline.json', dir + 'candidate.json')
+  assert.equal(catalogs.status, 2)
+  assert.match(catalogs.stdout, /No calls checked/)
+  assert.match(catalogs.stdout, /enum-narrowed/)
+  assert.equal(catalogs.stderr, '')
   const candidate = diff('candidate')
   assert.equal(candidate.status, 2)
+  assert.equal(candidate.stderr, '')
   assert.match(candidate.stdout, /Affected consumers.*storefront/)
   assert.match(candidate.stdout, /#1.*storefront.*regression.*enum/)
   assert.match(candidate.stdout, /#5.*night-audit.*baseline-issue/)
   const revised = diff('revised', '--json')
   assert.equal(revised.status, 2)
+  assert.equal(revised.stderr, '')
   assert.deepEqual(JSON.parse(revised.stdout).summary.affectedConsumers, [])
   assert.doesNotMatch(candidate.stdout + revised.stdout, /demo-order|box-17|box-20|standard|rush|economy/)
+})
+
+test('absolute paths with spaces and Unicode produce the same report as relative paths', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'MCP café 測試 '))
+  t.after(() => rmSync(dir, { recursive: true }))
+  const files = [v1, v2, calls]
+  const copies = files.map((source, i) => {
+    const path = join(dir, '例 ' + i + '.json')
+    copyFileSync(source, path)
+    return path
+  })
+  const original = run(...files, '--json')
+  const moved = run(...copies, '--json')
+  assert.equal(moved.status, 1)
+  assert.equal(moved.stderr, '')
+  assert.equal(moved.stdout, original.stdout)
 })
