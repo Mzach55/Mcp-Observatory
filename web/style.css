@@ -148,3 +148,14 @@ td.ok::before, td.error::before { content: ''; display: inline-block; width: 7px
   tbody th span { font-size: inherit }
   td.ok::before, td.error::before { display: none }
 }
+
+.probe { display: grid; grid-template-columns: 3fr 2fr; gap: 28px; margin-top: 24px; padding: 22px 24px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel) }
+.probe div { min-width: 0 }
+.probe .eyebrow { margin-bottom: 8px }
+.probe p { font-size: 14px; margin-top: 5px }
+.probe code, .probe pre { display: block; overflow-wrap: anywhere; white-space: pre-wrap; font-size: 13px; margin-top: 10px }
+.probe code { color: var(--blue) }
+.probe pre { padding: 10px; background: var(--code) }
+@media (max-width: 760px) {
+  .probe { grid-template-columns: 1fr; gap: 18px; padding: 14px }
+}

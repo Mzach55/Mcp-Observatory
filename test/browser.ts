@@ -22,6 +22,10 @@ function dispatch(snapshot: string) {
 }
 const proposed = dispatch('candidate')
 const revised = dispatch('revised')
+const batch = spawnSync(process.execPath, ['src/cli.ts', 'diff', 'examples/batches/baseline.json',
+  'examples/batches/candidate.json', '--json'], { encoding: 'utf8' })
+assert.equal(batch.status, 1)
+const probe = JSON.parse(batch.stdout).findings[0]
 const server = await preview({ root: 'web', build: { outDir: '../dist' },
   preview: { host: '127.0.0.1', port: 0 } })
 let browser
@@ -87,6 +91,11 @@ try {
     assert.ok(await page.locator('.matrix').evaluate(el => el.scrollWidth <= el.clientWidth))
     assert.ok(await page.locator('td').first().evaluate(el => parseFloat(getComputedStyle(el).fontSize) >= 12))
     await page.getByText(/limit.*minimum/).waitFor()
+    const synthetic = page.getByRole('region', { name: 'Generated counterexample' })
+    assert.equal(await synthetic.count(), 1)
+    assert.ok((await synthetic.innerText()).includes(probe.path))
+    assert.ok((await synthetic.innerText()).includes(probe.message))
+    assert.deepEqual(JSON.parse(await synthetic.locator('pre').innerText()), probe.counterexample)
     await snap('dispatch-dark')
     await button('Switch to light theme').click()
     await page.reload()

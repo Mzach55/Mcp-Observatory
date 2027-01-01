@@ -4,6 +4,10 @@ import candidate from '../examples/dispatch/candidate.json' with { type: 'json' 
 import revised from '../examples/dispatch/revised.json' with { type: 'json' }
 import calls from '../examples/dispatch/calls.json' with { type: 'json' }
 
+import batchBefore from '../examples/batches/baseline.json' with { type: 'json' }
+import batchAfter from '../examples/batches/candidate.json' with { type: 'json' }
+
+const probe = compareCatalogs(batchBefore, batchAfter).findings[0]!
 const proposed = compareCatalogs(baseline, candidate, calls)
 const revision = compareCatalogs(baseline, revised, calls)
 const rows = proposed.calls.map((call, index) => {
@@ -56,6 +60,20 @@ export function Dispatch() {
         <h3>{revision.summary.review} findings still need review</h3>
         <p>Other extra fields are still blocked. A non-string <code>reference</code> can also fail.
           Check more callers before shipping.</p>
+      </div>
+    </section>
+    <section className="probe" aria-label="Generated counterexample">
+      <div>
+        <div className="eyebrow">Separate example <span>{probe.tool}</span></div>
+        <h3>One batch the new contract rejects</h3>
+        <p>{probe.message}</p>
+        <code>{probe.path}</code>
+      </div>
+      <div>
+        <h3>Generated arguments</h3>
+        <pre>{JSON.stringify(probe.counterexample)}</pre>
+        <p><strong className="ok">Baseline valid</strong> · <strong className="error">Candidate invalid</strong></p>
+        <p>This input was generated locally. It’s excluded from saved call counts.</p>
       </div>
     </section>
   </>

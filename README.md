@@ -15,6 +15,7 @@ The example intentionally exits with **1**. Notebook v2 adds a required string f
 
 ```text
 2 of 4 checked calls newly rejected
+"read_note"  input incomparable
 
 BREAKING "read_note" required-added "/inputSchema/required" "workspace" string
   Supply this field on every call or keep it optional during migration.
@@ -42,6 +43,22 @@ The first run finds a narrower service enum and a new restriction on extra track
 
 **All three commands intentionally exit 2.** The revision restores the service choice and permits a string `reference`. No saved call regresses against the revision, but a different extra field or a non-string reference could still fail. Inspect `summary.review` and `findings` before approving a rollout.
 
+## Find a break without saved calls
+
+The separate batch example in Dispatch raises the minimum integer quantity on each line from 0 to 5.
+
+```sh
+node src/cli.ts diff examples/batches/baseline.json examples/batches/candidate.json
+```
+
+The CLI exits **1** and points to `/inputSchema/properties/lines/items/properties/quantity/minimum`. The engine generates these arguments and checks both complete input schemas locally.
+
+```json
+{"lines":[{"quantity":0}]}
+```
+
+The baseline accepts this batch and the candidate rejects it. The example adds **zero** to the saved call count. It identifies no consumer. Reverse the files to see a widening and exit **0**.
+
 ## Bring your own snapshots
 
 ```sh
@@ -61,7 +78,7 @@ The optional third file is an ordered JSON array of sanitized call parameters. S
 
 If any calls are labeled, `summary.affectedConsumers` lists the distinct, case-sensitive labels of newly rejected calls in sorted order. Unlabeled regressions still count toward `summary.affected`. An empty list says nothing about unchecked or unlabeled consumers.
 
-Report version 1 contains `summary`, `findings` and `calls`. Match the one-based call index to the input array. Findings use JSON Pointer paths relative to a tool. Validation errors use paths relative to arguments and report the first failing keyword. A missing tool counts as a checked lookup. An unsupported input schema leaves the call unchecked. Only a valid baseline followed by rejection counts as a regression.
+Report version 1 retains `summary`, `findings` and `calls` and adds `relationships`. Each matched tool has an `input` relationship and, if declared on either side, an `output` relationship. Consumers should tolerate new fields and rule IDs. Match the one-based call index to the input array. Findings use JSON Pointer paths relative to a tool. Validation errors use paths relative to arguments and report the first failing keyword. A missing tool counts as a checked lookup. An unsupported input schema leaves the call unchecked. Only a valid baseline followed by rejection counts as a regression.
 
 | Exit | Meaning |
 | --- | --- |
@@ -69,13 +86,31 @@ Report version 1 contains `summary`, `findings` and `calls`. Match the one-based
 | 1 | Breaking rule or newly rejected call. A breaking rule alone suffices even without examples. |
 | 2 | Review required, including potentially breaking findings, or invalid input. Takes precedence over 1. A completed review emits a report. Invalid input emits a diagnostic on stderr. |
 
+## Read the result
+
+A relationship compares **whole sets of valid values**. A finding describes an edit at a schema pointer. A call describes one saved example. The three can tell different stories.
+
+| Candidate relative to baseline | Meaning | Input policy | Structured output policy |
+| --- | --- | --- | --- |
+| `equivalent` | Both sets include each other | Compatible | Compatible |
+| `widened` | All old values remain, new ones are possible | Compatible | Can break readers |
+| `narrowed` | Only old values remain, some are excluded | Can break callers | Compatible |
+| `incomparable` | Each side has values the other rejects | Can break callers | Can break readers |
+| `unknown` | Insufficient evidence for both directions | Review | Review |
+| `unsupported` | Outside the validation vocabulary | Review, calls unchecked | Review, inputs checked separately |
+
+For inputs, check baseline ⊆ candidate. For [structured results](https://modelcontextprotocol.io/specification/2026-07-28/server/tools), check candidate ⊆ baseline under the assumption that old readers accept every result the old schema allowed. Output schemas can describe arrays and scalar values too. An impossible output schema can satisfy containment vacuously, so also verify that the server can produce a valid result. Introduction or removal requires review. No real output is captured. Neither direction establishes behavior, tool success, protocol correctness or actual reader assumptions.
+
+Notebook is **incomparable**. A request without workspace fails v2. A request with the required literal `"demo"` fails v1 because v1 forbids extra fields. Dispatch keeps the existing review policy for closing objects and typing formerly unrestricted extra fields, even when the set relationship is known. A recovered saved call does not resolve those policy findings.
+
 ## Scope and limits
 
-- **Static policy.** Match exact names. Removal, adding a requirement and removing a declared property from a closed contract are breaking rules for simple schemas. Interacting property-count bounds warrant review. A rename appears as removal and addition. A newly typed optional property on an open object can reject previously valid values. Documentation changes are informational. For simple top-level scalar enums present on both sides, reordering has no effect, a strict subset is breaking and a strict superset is non-breaking. Substitutions, type changes, other interacting constraints and output edits require review.
-- **Example evidence.** Ajv checks supported inputs against [JSON Schema 2020-12](https://modelcontextprotocol.io/specification/2026-07-28/basic), the default MCP dialect. This covers object properties, required names, boolean additional-property policy, types, scalar const and enum, numeric and length bounds, array items and the notebook's fixed nonblank pattern. Other dialects, references, composition, arbitrary patterns and unknown keywords trigger review. Output values are never checked.
-- **Interpretation.** Rules assume usable baseline contracts. The engine does not prove satisfiability, general schema containment, server behavior or agent success. An unchecked case, an application error and a JSON-RPC error are distinct. Execution errors are outside this report.
-- **Privacy.** Use synthetic or sanitized local files. Reports omit argument values but include tool names, consumer IDs, field paths and call indices. Treat these as potentially sensitive. The CLI accepts explicit paths to regular files. Choose trusted local storage because OS links and mounted drives can redirect paths. The demo accepts no file or server input.
-- **Bounds.** Each UTF-8 file is limited to 1 MiB, 20,000 JSON values and 24 nesting levels. Each catalog allows 128 tools. Each schema allows 1,024 values and 128 entries per container. Keys and tool names are limited to 128 UTF-16 units, strings to 8,192, numbers to JavaScript precision and safe integer magnitude. Maximum 1,000 calls and 2 MiB rendered output. Use unique JSON keys. These checks reduce resource use and do not provide process isolation.
+- **Structural rules.** Exact tool names, added and removed tools, informational title and description edits. Recurse through explicitly typed objects and homogeneous arrays, including required fields, boolean additional-property policies, item schemas and length bounds. A nested requirement applies when its parent is present. A typed optional field on an open object may reject existing extra values. Object property-count interactions remain conservative.
+- **Value rules.** Compare type sets including simple unions, integer versus number, inclusive and exclusive intervals, Unicode code-point lengths, and scalar enum and const choices filtered through Ajv. Integer-valued numbers count as integers. Comparisons use parsed JavaScript numbers, so decimal rounding can erase distinctions. Avoid precision-sensitive data. Reordering properties, required fields, union types or enum choices does not change results.
+- **Evidence.** Inclusion uses sufficient rules or exhaustive finite scalar validation. A search can refute inclusion only with a value checked against both complete schemas. A failed search leaves uncertainty. Search uses fixed samples and boundaries, a small required-field filler and bounded arrays. The optional input finding field `counterexample` contains synthetic arguments only for a verified zero at a changed numeric range with no extra siblings needed. Schema-provided enum and const values stay internal. No synthetic example is executed or counted as a call.
+- **Validation boundary.** Ajv uses the [MCP default JSON Schema 2020-12 dialect](https://modelcontextprotocol.io/specification/2026-07-28/basic). The only allowed pattern is the notebook’s fixed `\S`. Other dialects, references, composition, conditionals, formats, arbitrary patterns, schema-valued additional properties, unevaluated keywords, tuples, contains, uniqueness, multipleOf and unknown keywords require review. No reference resolution. Some supported combinations can be validated on calls but have unknown relationships. This is a bounded checker with no general satisfiability guarantee.
+- **Privacy.** Use synthetic or sanitized local files. Reports omit recorded argument values but include tool names, consumer IDs, field paths, types, bounds, call indices and sometimes a generated example. Treat these as potentially sensitive. The CLI accepts explicit paths to regular files. Choose trusted local storage because OS links and mounted drives can redirect paths. The demo accepts no file or server input.
+- **Bounds.** Each UTF-8 file is limited to 1 MiB, 20,000 JSON values and 24 nesting levels. Each catalog allows 128 tools. Each schema allows 1,024 values and 128 entries per container. Keys and tool names are limited to 128 UTF-16 units, strings to 8,192, numbers to JavaScript precision and safe integer magnitude. Maximum 1,000 calls, 2,048 findings, 1,024 distinct compiled schemas per comparison and 2 MiB rendered CLI output. Use unique JSON keys. These checks reduce resource use and do not provide process isolation. Use trusted snapshots and review [Ajv’s security guidance](https://ajv.js.org/security.html) before accepting untrusted schemas.
 
 ## Develop
 
@@ -101,6 +136,6 @@ A successful Mac run prints `darwin arm64` or `darwin x64`, the Node and WebKit 
 
 To repeat just the WebKit checks after setup and a build, run `PLAYWRIGHT_BROWSERS_PATH=0 npm run test:browser -- webkit`. Reinstalling dependencies with `npm ci` removes the local browser. On Windows, set `$env:PLAYWRIGHT_BROWSERS_PATH = '0'` in PowerShell before running `npm run verify:webkit` for the same local installation.
 
-One strict TypeScript package serves both entry points. [Schema handling](src/schema.ts) bounds and validates snapshots. [Comparison](src/core.ts) has no I/O, SDK, UI or clock dependencies. [The CLI](src/cli.ts) handles files, rendering and exit codes. [The React demo](web/main.tsx) imports only the fixed [examples](examples/) and the same comparison engine. The dispatch catalogs are hand-authored. The two notebook catalogs came from official TypeScript SDK v2 discovery over in-memory transports. Both used MCP 2025-11-25. The version change belongs to the notebook.
+One strict TypeScript package serves both entry points. [Schema handling](src/schema.ts) bounds and validates snapshots. [Comparison](src/core.ts) combines [recursive rules](src/compatibility.ts), [value sets](src/domains.ts) and [probe construction](src/probes.ts) without I/O, SDK, UI or clock dependencies. [The CLI](src/cli.ts) handles files, rendering and exit codes. [The React demo](web/main.tsx) imports only the fixed [examples](examples/) and the same comparison engine. The dispatch catalogs are hand-authored. The two notebook catalogs came from official TypeScript SDK v2 discovery over in-memory transports. Both used MCP 2025-11-25. The version change belongs to the notebook.
 
 For a new rule, add a failing test with one changed contract, a control and a concrete counterexample. Keep unsupported relationships visible. This is a local development preview. No distribution license has been selected.
