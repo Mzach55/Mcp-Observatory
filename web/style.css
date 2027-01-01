@@ -1,0 +1,121 @@
+* { box-sizing: border-box }
+body, h1, h2, h3, p, pre { margin: 0 }
+.app {
+  --paper: #fafbfe;
+  --panel: white;
+  --ink: #151c32;
+  --muted: #53607a;
+  --line: #dbe0eb;
+  --blue: #2246d9;
+  --tint: #edf1ff;
+  --red: #b32336;
+  --green: #007151;
+  --code: #f5f7fb;
+  color-scheme: light;
+  min-height: 100vh;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.5 "Segoe UI", system-ui, sans-serif;
+}
+.dark {
+  --paper: #10131c;
+  --panel: #161c29;
+  --ink: #f3f5ff;
+  --muted: #abb8d1;
+  --line: #343d50;
+  --blue: #95aeff;
+  --tint: #202e56;
+  --red: #ff929a;
+  --green: #74ddbb;
+  --code: #121824;
+  color-scheme: dark;
+}
+.wrap { width: min(1100px, 90%); margin: auto }
+code, pre, .eyebrow, .number, .args { font-family: "Cascadia Mono", Consolas, monospace }
+button, summary { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; position: relative; z-index: 1 }
+header { border-bottom: 1px solid var(--line); background: var(--panel) }
+header .wrap { display: flex; align-items: center; min-height: 72px; font-size: 18px; font-weight: 650; letter-spacing: -.5px }
+.mark, .orbits { fill: none; stroke: var(--blue) }
+.mark { height: 34px; width: 68px; margin: 0 -9px 0 -17px; stroke-width: 9; overflow: visible }
+.mode { margin-left: auto; color: var(--muted); font-size: 13px; letter-spacing: 0; font-weight: 500 }
+.mode::before, .state::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; margin: 0 7px 2px 0 }
+header button { display: grid; place-items: center; width: 40px; height: 40px; margin-left: 18px; border-radius: 6px }
+header button:hover, .row:hover { background: var(--code) }
+.hero { display: flex; align-items: center; justify-content: space-between; padding: 46px 0 36px }
+.eyebrow, h2, .breaking { font-size: 13px; text-transform: uppercase; font-weight: 650; letter-spacing: 1.3px }
+.eyebrow, h1 span, summary, .key { color: var(--blue) }
+.eyebrow span { text-transform: none; letter-spacing: 0; margin-left: 9px; color: var(--muted) }
+h1 { font-size: clamp(34px, 4.55vw, 60px); line-height: 1.13; margin: 10px 0 12px; letter-spacing: -.055em; font-weight: 620 }
+p, footer, .number, .args, .request-head span { color: var(--muted) }
+.orbits { width: 29%; stroke-width: .9 }
+.contract, .workspace { border: 1px solid var(--line); border-radius: 9px; background: var(--panel) }
+.contract { position: relative; padding: 19px 24px }
+.rule { display: flex; align-items: center; gap: 18px }
+.breaking, .error, [data-status=regression] .state { color: var(--red) }
+.breaking { border-right: 1px solid var(--line); padding-right: 18px; font-size: 12px }
+code { font-weight: 600 }
+summary { position: absolute; top: 12px; right: 16px; padding: 8px; font-weight: 600; font-size: 14px }
+summary:hover { text-decoration: underline }
+.schemas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 20px }
+mark { background: var(--tint); color: var(--blue); font-weight: 700 }
+.schemas pre { padding: 14px; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--code); margin-top: 10px; font-size: 13px }
+.workspace { display: grid; grid-template-columns: minmax(330px, 38%) 1fr; margin-top: 22px }
+h2, .request-head { display: flex; align-items: center; height: 55px }
+h2 { padding: 0 24px; font-size: 12px }
+.request-head { justify-content: space-between; padding-right: 24px; font-size: 14px }
+.request { border-left: 1px solid var(--line); display: flex; flex-direction: column; min-width: 0 }
+.row { width: 100%; display: flex; align-items: center; text-align: left; padding: 16px 24px; gap: 16px; border-top: 1px solid var(--line); min-height: 83px }
+.row:last-child { border-radius: 0 0 0 8px }
+.number, .args { font-size: 14px }
+.args { display: block; margin-top: 1px }
+.row[aria-pressed=true] { background: var(--tint); box-shadow: inset 3px 0 var(--blue) }
+.row[aria-pressed=true] code { color: var(--blue) }
+.state { margin-left: auto; color: var(--muted); font-size: 13px; font-weight: 600 }
+.ok, .value, [data-status=accepted] .state { color: var(--green) }
+#request { flex: 1; font-size: 16px; line-height: 1.75; background: var(--code); border-block: 1px solid var(--line); padding: 25px 0 }
+#request > span { display: block; overflow-wrap: anywhere; white-space: pre-wrap }
+.line::before { content: attr(data-line) }
+.line { display: inline-block; width: 3.5em; padding-left: 24px; user-select: none; color: var(--muted); font-size: .9em }
+.added { background: var(--tint) }
+.diagnosis { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 24px; min-height: 105px }
+h3 { font-size: 16px; font-weight: 650 }
+.diagnosis p { font-size: 14px; margin-top: 4px }
+.diagnosis button { background: var(--blue); color: var(--panel); font-weight: 600; font-size: 14px; border-radius: 6px; padding: 11px 17px; white-space: nowrap }
+.diagnosis button:hover { filter: brightness(1.13) }
+footer { font-size: 14px; padding: 20px 0 40px }
+@media (max-width: 960px) {
+  .wrap { width: 94% }
+  .row { padding: 14px; gap: 10px }
+  .diagnosis { flex-direction: column; align-items: start }
+  .orbits { width: 24% }
+  .contract { padding-inline: 16px }
+}
+@media (max-width: 760px) {
+  .wrap { width: 91% }
+  header .wrap { min-height: 60px; font-size: 16px }
+  header button { margin-left: auto }
+  .mode, .orbits { display: none }
+  .hero { padding: 28px 0 22px }
+  .hero p { font-size: 15px }
+  .workspace, .schemas { grid-template-columns: minmax(0, 1fr) }
+  .rule { display: block; font-size: 15px }
+  .breaking { display: block; border: 0; margin-bottom: 6px }
+  .contract { padding: 14px }
+  summary { position: static; margin-top: 8px; padding: 6px 0 }
+  .request { border: 0; border-top: 1px solid var(--line) }
+  .row { min-height: 60px; padding: 9px 12px; font-size: 14px }
+  .row:last-child { border-radius: 0 }
+  .args, .number, .state { font-size: 12px }
+  h2, .request-head { height: 44px }
+  h2 { padding: 0 14px }
+  .request-head { padding-right: 14px; font-size: 13px }
+  #request { padding: 14px 0; font-size: 14px }
+  .line { width: 2.6em; padding-left: 12px }
+  .diagnosis { padding: 16px }
+}
+@media (max-width: 360px) {
+  .number { display: none }
+  .state::before { display: none }
+  #request { font-size: 13px }
+}

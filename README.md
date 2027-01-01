@@ -1,0 +1,70 @@
+# MCP Observatory
+
+Which saved calls would a new version of an MCP server reject? Compare two tool catalogs and check the same inputs against both. Everything runs locally. No server process, model, credentials or telemetry are involved in the comparison.
+
+## Try a breaking change
+
+Use Node.js 24.12+ and npm. Run these commands from the checkout.
+
+```sh
+npm ci
+node src/cli.ts diff examples/v1.json examples/v2.json examples/calls.json
+```
+
+The example intentionally exits with **1**. Notebook v2 adds a required string field called `workspace` to `read_note`. Calls 1 and 2 pass v1 and fail v2 at `/workspace`. The search still passes. The last call targets a tool that was already missing.
+
+```text
+2 of 4 checked calls newly rejected
+
+BREAKING "read_note" required-added "/inputSchema/required" "workspace" string
+  Supply this field on every call or keep it optional during migration.
+```
+
+Run `npm run dev -- --host 127.0.0.1` and open the printed URL to explore the fictional examples. Expand **Compare schemas**, select the second read, then choose **Add workspace**. The demo checks an edited copy containing `"workspace": "demo"`. A valid request can still ask for a nonexistent note. Only the server could tell you whether that lookup succeeded.
+
+## Bring your own snapshots
+
+```sh
+node src/cli.ts diff baseline.json candidate.json
+node src/cli.ts diff baseline.json candidate.json calls.json --json
+```
+
+Each catalog is a complete [tools/list result](https://modelcontextprotocol.io/specification/2026-07-28/server/tools) containing a `tools` array, or the array itself. Extract the result from the JSON-RPC envelope and combine all pages first. Use unique, case-sensitive names and object-shaped input schemas. Compare snapshots taken with the same permissions and configuration.
+
+The optional third file is an ordered JSON array of sanitized call parameters. Supply an explicit empty object for a call with no arguments.
+
+```json
+[
+  { "name": "read_note", "arguments": { "id": "release" } }
+]
+```
+
+Report version 1 contains `summary`, `findings` and `calls`. Match the one-based call index to the input array. Findings use JSON Pointer paths relative to a tool. Validation errors use paths relative to arguments and report the first failing keyword. A missing tool counts as a checked lookup. An unsupported input schema leaves the call unchecked. Only a valid baseline followed by rejection counts as a regression.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Completed with no breaking rule, newly rejected call or review item. Baseline issues can still exist. |
+| 1 | Breaking rule or newly rejected call. A breaking rule alone suffices even without examples. |
+| 2 | Review required, including potentially breaking findings, or invalid input. Takes precedence over 1. A completed review emits a report. Invalid input emits a diagnostic on stderr. |
+
+## Scope and limits
+
+- **Static policy.** Match exact names. Removal, adding a requirement and removing a declared property from a closed contract are breaking rules for simple schemas. Interacting property-count bounds warrant review. A rename appears as removal and addition. A newly typed optional property on an open object can reject previously valid values. Documentation changes are informational. Changed outputs, type or constraint edits and complex relationships require review.
+- **Example evidence.** Ajv checks supported inputs against [JSON Schema 2020-12](https://modelcontextprotocol.io/specification/2026-07-28/basic), the default MCP dialect. This covers object properties, required names, boolean additional-property policy, types, scalar const and enum, numeric and length bounds, array items and the notebook's fixed nonblank pattern. Other dialects, references, composition, arbitrary patterns and unknown keywords trigger review. Output values are never checked.
+- **Interpretation.** Rules assume usable baseline contracts. The engine does not prove satisfiability, general schema containment, server behavior or agent success. An unchecked case, an application error and a JSON-RPC error are distinct. Execution errors are outside this report.
+- **Privacy.** Use synthetic or sanitized local files. Reports omit argument values but include tool names, field paths and call indices. Treat these as potentially sensitive. The CLI accepts explicit paths to regular files. Choose trusted local storage because OS links and mounted drives can redirect paths. The demo accepts no file or server input.
+- **Bounds.** Each UTF-8 file is limited to 1 MiB, 20,000 JSON values and 24 nesting levels. Each catalog allows 128 tools. Each schema allows 1,024 values and 128 entries per container. Keys and tool names are limited to 128 UTF-16 units, strings to 8,192, numbers to JavaScript precision and safe integer magnitude. Maximum 1,000 calls and 2 MiB rendered output. Use unique JSON keys. These checks reduce resource use and do not provide process isolation.
+
+## Develop
+
+```sh
+npm test
+npm run build
+npm run test:browser
+```
+
+The browser check requires installed Chrome. It starts a loopback preview of the production build, compares outcomes against the CLI, checks both themes and keyboard interactions at four widths, and saves screenshots in ignored `artifacts/`. It stops the preview on exit.
+
+One strict TypeScript package serves both entry points. [Schema handling](src/schema.ts) bounds and validates snapshots. [Comparison](src/core.ts) has no I/O, SDK, UI or clock dependencies. [The CLI](src/cli.ts) handles files, rendering and exit codes. [The React demo](web/main.tsx) imports only the fixed [examples](examples/) and the same comparison engine. The two fictional catalogs came from official TypeScript SDK v2 discovery over in-memory transports. Both used MCP 2025-11-25. The version change belongs to the notebook.
+
+For a new rule, add a failing test with one changed contract, a control and a concrete counterexample. Keep unsupported relationships visible. This is a local development preview. No distribution license has been selected.
