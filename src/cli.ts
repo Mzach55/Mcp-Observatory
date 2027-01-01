@@ -1,8 +1,7 @@
 import { closeSync, fstatSync, openSync, readSync, statSync } from 'node:fs'
 import { compareCatalogs } from './core.ts'
 import { InputError } from './schema.ts'
-
-const limit = 1024 * 1024
+import { decodeJson, fileLimit as limit, renderReport } from './json.ts'
 
 function read(file: string, label: string): unknown {
   if (/^(?:[\\/]{2}|[a-z]+:\/\/)/i.test(file)) throw new InputError(label + ' must be a local file')
@@ -18,8 +17,7 @@ function read(file: string, label: string): unknown {
         if (!count) break
         length += count
       }
-      if (length > limit) throw new InputError(label + ' exceeds 1 MiB')
-      return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, length)))
+      return decodeJson(bytes.subarray(0, length), label)
     } finally {
       closeSync(fd)
     }
@@ -65,10 +63,7 @@ try {
     throw new InputError('Usage: node src/cli.ts diff baseline.json candidate.json [calls.json] [--json]')
   }
   const report = compareCatalogs(read(before, 'Baseline'), read(after, 'Candidate'), calls ? read(calls, 'Calls') : [])
-  const output = (json ? JSON.stringify(report) : text(report))
-    .replace(/[\u007f-\u009f\u2028-\u202e\u2066-\u2069]/g, char => '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0'))
-  if (Buffer.byteLength(output) > 2 * limit) throw new InputError('Report exceeds 2 MiB')
-  console.log(output)
+  console.log(renderReport(json ? JSON.stringify(report) : text(report)))
   const { review, affected, breaking } = report.summary
   process.exitCode = review ? 2 : affected || breaking ? 1 : 0
 } catch (error) {
