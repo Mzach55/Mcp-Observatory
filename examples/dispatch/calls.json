@@ -1,0 +1,7 @@
+[
+  { "consumer": "storefront", "name": "quote_rate", "arguments": { "service": "rush" } },
+  { "consumer": "storefront", "name": "track_parcel", "arguments": { "parcel": "box-17", "reference": "demo-order" } },
+  { "consumer": "night-audit", "name": "quote_rate", "arguments": { "service": "standard" } },
+  { "consumer": "night-audit", "name": "track_parcel", "arguments": { "parcel": "box-20" } },
+  { "consumer": "night-audit", "name": "list_depots", "arguments": { "limit": 0 } }
+]

@@ -36,15 +36,17 @@ function text(report: ReturnType<typeof compareCatalogs>) {
     'MCP Observatory  /  Input compatibility',
     summary.tools + ' tools  ·  ' + summary.breaking + ' breaking  ·  ' + summary.review + ' for review',
     summary.checked ? summary.affected + ' of ' + summary.checked + ' checked calls newly rejected' : 'No calls checked',
-    '',
   ]
+  if (summary.affectedConsumers?.length) lines.push('Affected consumers  ' + summary.affectedConsumers.join(', '))
+  lines.push('')
   for (const f of findings) {
     lines.push([f.severity.toUpperCase(), quote(f.tool), f.rule, quote(f.path),
       f.field === undefined ? '' : quote(f.field), f.expectedType ?? ''].join(' ').trimEnd(), '  ' + f.message)
   }
   for (const c of calls) {
-    const describe = (check: typeof c.baseline) => check.reason ? check.reason + ' at ' + quote(check.path ?? '') : check.state
-    lines.push('#' + c.index + ' ' + quote(c.tool) + ' ' + c.status + '  ' + describe(c.baseline) + ' → ' + describe(c.candidate))
+    const describe = (check: typeof c.baseline) => check.reason ? check.reason + ' at ' + (check.path ? quote(check.path) : 'root') : check.state
+    const owner = c.consumer ? c.consumer + '  ' : ''
+    lines.push('#' + c.index + ' ' + owner + quote(c.tool) + ' ' + c.status + '  ' + describe(c.baseline) + ' → ' + describe(c.candidate))
   }
   return lines.join('\n')
 }

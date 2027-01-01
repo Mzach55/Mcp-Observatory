@@ -8,6 +8,14 @@ const cli = spawnSync(process.execPath, ['src/cli.ts', 'diff', 'examples/v1.json
   'examples/calls.json', '--json'], { encoding: 'utf8' })
 assert.equal(cli.status, 1)
 const expected = JSON.parse(cli.stdout)
+function dispatch(snapshot: string) {
+  const result = spawnSync(process.execPath, ['src/cli.ts', 'diff', 'examples/dispatch/baseline.json',
+    'examples/dispatch/' + snapshot + '.json', 'examples/dispatch/calls.json', '--json'], { encoding: 'utf8' })
+  assert.equal(result.status, 2)
+  return JSON.parse(result.stdout)
+}
+const proposed = dispatch('candidate')
+const revised = dispatch('revised')
 const server = await preview({ root: 'web', build: { outDir: '../dist' },
   preview: { host: '127.0.0.1', port: 4295, strictPort: true } })
 const origin = 'http://127.0.0.1:4295'
@@ -56,7 +64,29 @@ try {
       assert.equal(await button('Add workspace').count(), i ? 0 : 1)
       assert.equal(await runs.nth(i).getAttribute('aria-pressed'), 'true')
     }
+    await page.getByRole('link', { name: 'Dispatch' }).press('Enter')
+    await page.getByRole('heading', { name: '2 calls recovered' }).waitFor()
+    const rows = page.locator('tbody tr')
+    assert.equal(await rows.count(), proposed.calls.length)
+    for (const [index, call] of proposed.calls.entries()) {
+      const row = rows.nth(index)
+      const header = await row.locator('th').innerText()
+      assert.ok(header.includes(call.consumer) && header.includes(call.tool))
+      assert.deepEqual(await row.locator('td').allTextContents(),
+        [call.baseline, call.candidate, revised.calls[index].candidate].map(check =>
+          check.state === 'valid' ? 'Valid' : 'Invalid'))
+    }
+    await page.getByText(/2 findings still need review/).waitFor()
+    assert.ok(await page.locator('.matrix').evaluate(el => el.scrollWidth <= el.clientWidth))
+    assert.ok(await page.locator('td').first().evaluate(el => parseFloat(getComputedStyle(el).fontSize) >= 12))
+    await page.getByText(/limit.*minimum/).waitFor()
+    await snap('dispatch-dark')
     await button('Switch to light theme').click()
+    await page.reload()
+    await page.locator('tbody').waitFor()
+    await snap('dispatch')
+    await page.getByRole('link', { name: 'Notebook' }).press('Enter')
+    await button('Add workspace').waitFor()
     assert.deepEqual(errors, [])
     console.log(width, 'passed')
     await page.close()

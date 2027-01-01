@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { compareCatalogs } from '../src/core.ts'
 import baseline from '../examples/v1.json' with { type: 'json' }
 import candidate from '../examples/v2.json' with { type: 'json' }
 import examples from '../examples/calls.json' with { type: 'json' }
+import { Dispatch } from './Dispatch.tsx'
 import './style.css'
 
 const report = compareCatalogs(baseline, candidate, examples)
@@ -82,10 +83,19 @@ function Request({ index }: { index: number }) {
 
 function App() {
   const [dark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
-  const [index, setIndex] = useState(0)
+  const [dispatch, setDispatch] = useState(location.hash === '#dispatch')
+  useEffect(() => {
+    const change = () => setDispatch(location.hash === '#dispatch')
+    window.addEventListener('hashchange', change)
+    return () => window.removeEventListener('hashchange', change)
+  }, [])
   return <div className={dark ? 'app dark' : 'app'}>
     <header><div className="wrap">
       <Orbits mark /> MCP Observatory
+      <nav aria-label="Example server">
+        <a href="#notebook" aria-current={!dispatch ? 'page' : undefined}>Notebook</a>
+        <a href="#dispatch" aria-current={dispatch ? 'page' : undefined}>Dispatch</a>
+      </nav>
       <span className="mode">Offline demo</span>
       <button aria-label={'Switch to ' + (dark ? 'light' : 'dark') + ' theme'} onClick={() => setDark(!dark)}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
@@ -95,30 +105,37 @@ function App() {
       </button>
     </div></header>
     <main className="wrap">
-      <div className="hero">
-        <div>
-          <div className="eyebrow">Notebook <span>v1.0.0 → v2.0.0</span></div>
-          <h1><span>{affected}</span> of {checked} calls affected</h1>
-          <p>These requests passed the original schema and fail the new one.</p>
-        </div>
-        <Orbits />
-      </div>
-      <Contract />
-      <div className="workspace">
-        <section aria-label="Example calls">
-          <h2>Saved calls</h2>
-          {report.calls.map((call, i) =>
-            <button className="row" key={call.index} data-status={call.status} aria-pressed={index === i} onClick={() => setIndex(i)}>
-              <span className="number">{String(call.index).padStart(2, '0')}</span>
-              <span><code>{call.tool}</code><span className="args">{JSON.stringify(Object.values(examples[i]!.arguments)[0])}</span></span>
-              <span className="state">{labels[call.status]}</span>
-            </button>)}
-        </section>
-        <Request key={index} index={index} />
-      </div>
+      {dispatch ? <Dispatch /> : <Notebook />}
       <footer>Input validation only. All examples are fictional. No tools were executed.</footer>
     </main>
   </div>
+}
+
+function Notebook() {
+  const [index, setIndex] = useState(0)
+  return <>
+    <div className="hero">
+      <div>
+        <div className="eyebrow">Notebook <span>v1.0.0 → v2.0.0</span></div>
+        <h1><span>{affected}</span> of {checked} calls affected</h1>
+        <p>These requests passed the original schema and fail the new one.</p>
+      </div>
+      <Orbits />
+    </div>
+    <Contract />
+    <div className="workspace">
+      <section aria-label="Example calls">
+        <h2>Saved calls</h2>
+        {report.calls.map((call, i) =>
+          <button className="row" key={call.index} data-status={call.status} aria-pressed={index === i} onClick={() => setIndex(i)}>
+            <span className="number">{String(call.index).padStart(2, '0')}</span>
+            <span><code>{call.tool}</code><span className="args">{JSON.stringify(Object.values(examples[i]!.arguments)[0])}</span></span>
+            <span className="state">{labels[call.status]}</span>
+          </button>)}
+      </section>
+      <Request key={index} index={index} />
+    </div>
+  </>
 }
 
 createRoot(document.getElementById('root')!).render(<App />)

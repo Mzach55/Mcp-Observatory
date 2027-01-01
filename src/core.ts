@@ -24,6 +24,27 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const union = (a: Iterable<string>, b: Iterable<string>) => [...new Set([...a, ...b])].sort()
 const documentation = new Set(['title', 'description'])
 
+function enumChange(left: ObjectValue, right: ObjectValue, bounded: boolean) {
+  if (!Array.isArray(left.enum) || !Array.isArray(right.enum)) return 'review'
+  const leftValues = new Set(left.enum)
+  const rightValues = new Set(right.enum)
+  const removed = left.enum.some(value => !rightValues.has(value))
+  const added = right.enum.some(value => !leftValues.has(value))
+  if (!removed && !added) return 'same'
+
+  // Sibling constraints may already exclude the values removed from the list.
+  const simple = (schema: ObjectValue) => Object.keys(schema).every(key =>
+    key === 'enum' || key === 'type' || documentation.has(key))
+  if (bounded || (added && removed) || !simple(left) || !simple(right) || left.type !== right.type) return 'review'
+  if (left.type !== undefined) {
+    for (const value of [...left.enum, ...right.enum]) {
+      const type = value === null ? 'null' : typeof value
+      if (left.type === 'integer' ? !Number.isInteger(value) : left.type !== type) return 'review'
+    }
+  }
+  return removed ? 'narrowed' : 'expanded'
+}
+
 function changes(tool: string, before?: Tool, after?: Tool) {
   const results: Finding[] = []
   function add(rule: string, path: string, severity: Severity, message: string, field?: string,
@@ -96,7 +117,13 @@ function changes(tool: string, before?: Tool, after?: Tool) {
       add('property-removed', path, openB ? 'non-breaking' : removal,
         openB ? 'The field is still allowed. Verify its meaning.' : 'Remove this field from requests or accept it during migration.', key, false)
     } else if (object(left) && object(right)) {
-      compareKeys(left, right, path)
+      const change = enumChange(left, right, bounded)
+      compareKeys(left, right, path, change === 'review' ? [] : ['enum'])
+      if (change === 'narrowed') {
+        add('enum-narrowed', path + '/enum', 'breaking', 'Restore removed choices or update callers that use them.', key)
+      } else if (change === 'expanded') {
+        add('enum-expanded', path + '/enum', 'non-breaking', 'All previous choices remain available.', key)
+      }
     } else if (left !== right) {
       add('constraint-changed', path, 'review', 'Check the new field constraint.', key)
     }
@@ -128,13 +155,20 @@ export function compareCatalogs(baseline: unknown, candidate: unknown, recorded:
   findings.sort((x, y) => key(x) < key(y) ? -1 : key(x) > key(y) ? 1 : 0)
   const records = normalize(recorded, 'Calls')
   if (!Array.isArray(records) || records.length > 1000) throw new InputError('Expected an array of up to 1000 calls')
+  const affectedConsumers = new Set<string>()
   const calls = records.map((record, i) => {
     if (!object(record) || !name(record.name) || !object(record.arguments)) {
       throw new InputError('Call #' + (i + 1) + ' needs a name and an arguments object')
     }
+    const { consumer } = record
+    if (consumer !== undefined && (typeof consumer !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(consumer))) {
+      throw new InputError('Call #' + (i + 1) + ' needs a consumer ID of 1–64 letters, digits, dots, underscores or hyphens starting with a letter or digit')
+    }
     const baseline = check(a.get(record.name), record.arguments)
     const candidate = check(b.get(record.name), record.arguments)
-    return { index: i + 1, tool: record.name, baseline, candidate, status: outcome(baseline, candidate) } as const
+    const status = outcome(baseline, candidate)
+    if (consumer && status === 'regression') affectedConsumers.add(consumer)
+    return { index: i + 1, tool: record.name, ...(consumer && { consumer }), baseline, candidate, status } as const
   })
   const summary = {
     tools: names.length,
@@ -142,6 +176,7 @@ export function compareCatalogs(baseline: unknown, candidate: unknown, recorded:
     review: findings.filter(f => f.severity === 'review' || f.severity === 'potentially-breaking').length,
     checked: calls.filter(c => c.status !== 'unchecked').length,
     affected: calls.filter(c => c.status === 'regression').length,
+    ...(calls.some(c => c.consumer) && { affectedConsumers: [...affectedConsumers].sort() }),
   }
   return { version: 1, summary, findings, calls }
 }

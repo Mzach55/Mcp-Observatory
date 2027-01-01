@@ -73,3 +73,17 @@ test('schema diagnostics are bounded and omit hostile property names and compile
     assert.doesNotMatch(result.stderr, /private|\x1b/)
   }
 })
+
+test('dispatch identifies consumers without exposing requests and preserves the review exit', () => {
+  const dir = 'examples/dispatch/'
+  const diff = (to: string, ...flags: string[]) => run(dir + 'baseline.json', dir + to + '.json', dir + 'calls.json', ...flags)
+  const candidate = diff('candidate')
+  assert.equal(candidate.status, 2)
+  assert.match(candidate.stdout, /Affected consumers.*storefront/)
+  assert.match(candidate.stdout, /#1.*storefront.*regression.*enum/)
+  assert.match(candidate.stdout, /#5.*night-audit.*baseline-issue/)
+  const revised = diff('revised', '--json')
+  assert.equal(revised.status, 2)
+  assert.deepEqual(JSON.parse(revised.stdout).summary.affectedConsumers, [])
+  assert.doesNotMatch(candidate.stdout + revised.stdout, /demo-order|box-17|box-20|standard|rush|economy/)
+})

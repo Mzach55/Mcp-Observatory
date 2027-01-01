@@ -1,0 +1,35 @@
+{
+  "tools": [
+    {
+      "name": "quote_rate",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "service": { "type": "string", "enum": ["standard", "rush", "economy"] }
+        },
+        "required": ["service"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "track_parcel",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "parcel": { "type": "string" },
+          "reference": { "type": "string" }
+        },
+        "required": ["parcel"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list_depots",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "limit": { "type": "integer", "minimum": 1 } },
+        "additionalProperties": false
+      }
+    }
+  ]
+}
