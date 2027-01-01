@@ -1,6 +1,6 @@
-import { chromium, webkit } from 'playwright-core'
+import { chromium, webkit, type Page } from 'playwright-core'
 import { preview } from 'vite'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 
@@ -46,6 +46,86 @@ try {
     }
     const button = (name: string) => page.getByRole('button', { name, exact: true })
     await page.goto(origin)
+    await page.getByRole('heading', { name: 'Compare tool catalogs' }).waitFor()
+    await snap('compare')
+    const choose = (name: string, path: string) => page.getByLabel(name, { exact: true }).setInputFiles(path)
+    const compare = button('Compare catalogs')
+    assert.ok(await compare.isDisabled())
+    await choose('Baseline catalog', 'examples/dispatch/baseline.json')
+    await choose('Candidate catalog', 'examples/dispatch/candidate.json')
+    await choose('Saved calls', 'examples/dispatch/calls.json')
+    await snap('selected')
+    await compare.evaluate(async el => {
+      ;(el as HTMLButtonElement).click()
+      await Promise.resolve()
+      const cancel = [...document.querySelectorAll('button')].find(b => b.textContent === 'Cancel')
+      if (!cancel) throw Error('Missing cancel control')
+      cancel.click()
+    })
+    await page.getByText('Comparison cancelled.').waitFor()
+    await compare.press('Enter')
+    await page.getByRole('heading', { name: 'Compatibility report' }).waitFor()
+    const tools = page.getByRole('region', { name: 'Tool changes' })
+    const impact = page.getByRole('region', { name: 'Consumer impact' })
+    await tools.waitFor()
+    assert.ok((await tools.innerText()).includes(proposed.findings[0].path))
+    assert.doesNotMatch(await page.locator('body').innerText(), /rush|demo-order|box-17/)
+    assert.ok(await impact.locator('.call-list').evaluate(el => el.scrollWidth <= el.clientWidth), 'Call outcomes must fit')
+    await snap('workspace')
+    await button('Compare values').press('Enter')
+    const pair = tools.locator('pre')
+    assert.deepEqual(JSON.parse(await pair.first().innerText()), ['standard', 'rush'])
+    assert.deepEqual(JSON.parse(await pair.last().innerText()), ['standard'])
+    await button('Switch to dark theme').click()
+    await snap('workspace-dark')
+    await button('Switch to light theme').click()
+    const severity = page.getByLabel('Filter findings')
+    await severity.selectOption('review')
+    await tools.getByText('additional-properties', { exact: true }).waitFor()
+    const search = page.getByRole('searchbox', { name: 'Search tools' })
+    await search.fill('depot')
+    await tools.getByText('No tools match these filters.').waitFor()
+    await severity.selectOption('all')
+    await tools.getByText('No findings for this tool.').waitFor()
+    await button('Inspect schemas').click()
+    assert.match(await pair.first().innerText(), /minimum/)
+    await search.fill('quote')
+    await button('View tool calls').click()
+    assert.ok(await page.getByLabel('Filter calls by tool').evaluate(el => document.activeElement === el && el.getBoundingClientRect().top >= 0))
+    const evidence = impact.locator('tbody tr')
+    assert.equal(await evidence.count(), 2)
+    await impact.getByRole('button', { name: /storefront/ }).click()
+    assert.equal(await evidence.count(), 1)
+    assert.match(await evidence.first().innerText(), /enum.*service/)
+    await page.getByLabel('Filter calls by tool').selectOption({ label: 'All tools' })
+    assert.equal(await evidence.count(), 2)
+    await impact.getByRole('button', { name: /night-audit/ }).click()
+    await page.getByLabel('Filter calls by outcome').selectOption('baseline-issue')
+    assert.equal(await evidence.count(), 1)
+    assert.match(await evidence.first().innerText(), /minimum.*limit/)
+    if (width === 1440) {
+      const downloading = page.waitForEvent('download')
+      await page.getByRole('link', { name: 'Export JSON' }).click()
+      const download = await downloading
+      assert.equal(download.suggestedFilename(), 'mcp-compatibility.json')
+      assert.deepEqual(JSON.parse(await readFile(await download.path(), 'utf8')), proposed)
+    }
+    await button('Change files').click()
+    await choose('Candidate catalog', 'examples/dispatch/revised.json')
+    await compare.click()
+    await page.getByText('0 of 5 checked calls newly rejected').waitFor()
+    await button('Change files').click()
+    await button('Clear files').click()
+    await choose('Baseline catalog', 'examples/batches/baseline.json')
+    await choose('Candidate catalog', 'examples/batches/candidate.json')
+    await compare.click()
+    await page.getByText('No saved calls supplied.').waitFor()
+    assert.deepEqual(JSON.parse(await tools.locator('pre').innerText()), probe.counterexample)
+    await button('Change files').click()
+    await button('Clear files').click()
+    assert.ok(await compare.isDisabled())
+    if (width === 1440) await checkFileHandling(page)
+    await page.getByRole('link', { name: 'Notebook' }).press('Enter')
     await page.getByRole('heading', { name: expected.summary.affected + ' of ' + expected.summary.checked + ' calls affected' }).waitFor()
     const runs = page.locator('[aria-pressed]')
     assert.equal(await runs.count(), expected.calls.length)
@@ -110,4 +190,94 @@ try {
 } finally {
   await browser?.close()
   await server.close()
+}
+
+async function checkFileHandling(page: Page) {
+  const pick = (label: string) => page.getByLabel(label, { exact: true })
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
+  const drop = (slot: string, ...files: string[]) => pick(slot).evaluate((el, contents) => {
+    const dataTransfer = new DataTransfer()
+    for (const text of contents) dataTransfer.items.add(new File([text], 'data.json'))
+    el.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }))
+  }, files)
+  const alert = page.getByRole('alert')
+  const large = { name: 'large.json', mimeType: 'application/json', buffer: Buffer.alloc(1024 * 1024 + 1) }
+  await pick('Saved calls').setInputFiles(large)
+  await drop('Baseline catalog', '[]')
+  await drop('Candidate catalog', '[]')
+  assert.ok(await page.getByRole('button', { name: 'Compare catalogs' }).isDisabled(), 'Invalid optional calls cannot be silently ignored')
+  assert.match(await alert.innerText(), /Saved calls file exceeds 1 MiB/)
+  await click('Remove Saved calls')
+  assert.ok(await page.getByRole('button', { name: 'Compare catalogs' }).isEnabled())
+  await click('Clear files')
+  await click('Load Dispatch example')
+  await click('Remove Saved calls')
+  await drop('Candidate catalog', '[]', '[]')
+  assert.equal(await alert.innerText(), 'Choose one file for Candidate catalog.')
+  assert.ok(await page.getByRole('button', { name: 'Compare catalogs' }).isDisabled())
+  await pick('Candidate catalog').setInputFiles(large)
+  assert.match(await alert.innerText(), /exceeds 1 MiB/)
+  await drop('Candidate catalog', '{"private":')
+  await click('Compare catalogs')
+  assert.equal(await alert.innerText(), 'Candidate must be a readable UTF-8 JSON file')
+
+  const key = 'a~/b'
+  const special = '<img src=x>\u202e'
+  const names = ['ship', 'ship ', 'x\\u0001', 'x\u0001']
+  const catalog = (before: boolean) => JSON.stringify([
+    ...names.map(name => ({ name, inputSchema: { type: 'object' } })),
+    { name: '__proto__', inputSchema: { type: 'object', properties: {
+      [key]: { enum: before ? [special, 'ok'] : ['ok'] },
+    } } },
+    { name: 'complex', inputSchema: { type: 'object', anyOf: [{}] } },
+    { name: before ? 'old' : 'new', inputSchema: { type: 'object' } },
+  ])
+  await drop('Baseline catalog', catalog(true))
+  await drop('Candidate catalog', catalog(false))
+  await drop('Saved calls', JSON.stringify([
+    { name: 'complex', consumer: 'audit', arguments: { id: 'never-show-me' } },
+    ...names.map(name => ({ name, arguments: {} })),
+    ...Array(40).fill({ name: 'ship', arguments: {} }),
+  ]))
+  await click('Compare catalogs')
+  await page.getByText('/inputSchema/properties/a~0~1b/enum').waitFor()
+  await page.getByText(/1 unchecked/).first().waitFor()
+  const audit = page.getByRole('button', { name: /audit/ })
+  assert.match(await audit.innerText(), /1 unchecked/)
+  assert.doesNotMatch(await audit.innerText(), /newly rejected/)
+  const options = pick('Filter calls by tool').locator('option')
+  const labels = await options.allTextContents()
+  assert.equal(new Set(labels.map(name => name.trim())).size, labels.length, 'Distinct tool labels')
+  assert.ok(labels.includes('ship\\u0020'))
+  const list = page.locator('.call-list')
+  await list.evaluate(el => { el.scrollTop = el.scrollHeight })
+  assert.ok(await list.evaluate(el => el.scrollTop > 0))
+  await pick('Filter calls by tool').selectOption('ship')
+  assert.equal(await list.evaluate(el => el.scrollTop), 0)
+  await pick('Filter calls by tool').selectOption({ value: 'ship ' })
+  assert.equal(await page.locator('tbody tr').count(), 1)
+  assert.match(await page.locator('tbody tr').innerText(), /ship\\u0020/)
+  await pick('Filter calls by tool').selectOption('')
+  await pick('Filter calls by outcome').selectOption('unchecked')
+  assert.match(await page.locator('tbody tr').innerText(), /Unchecked/)
+  assert.doesNotMatch(await page.locator('body').innerText(), /never-show-me|<img/)
+  await click('Compare values')
+  const preview = await page.locator('pre').first().innerText()
+  assert.deepEqual(JSON.parse(preview), [special, 'ok'])
+  assert.doesNotMatch(preview, /\u202e/)
+  assert.equal(await page.locator('img').count(), 0)
+  await page.getByRole('button', { name: /^old / }).click()
+  await page.getByText('Removed from candidate').waitFor()
+  await page.getByRole('button', { name: /^new / }).click()
+  await page.getByText('Added to candidate').waitFor()
+  await click('Change files')
+  await drop('Saved calls', JSON.stringify([{ name: 'complex', arguments: {} }]))
+  await click('Compare catalogs')
+  await page.getByRole('heading', { name: 'Compatibility report' }).waitFor()
+  assert.match(await page.getByRole('status').innerText(), /No calls checked.*1 unchecked/)
+  await page.getByRole('link', { name: 'Dispatch' }).click()
+  await page.getByRole('heading', { name: '2 calls recovered' }).waitFor()
+  await page.getByRole('link', { name: 'Compare' }).click()
+  await page.getByRole('heading', { name: 'Compare tool catalogs' }).waitFor()
+  assert.ok(await page.getByRole('button', { name: 'Compare catalogs' }).isDisabled())
 }

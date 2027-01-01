@@ -4,6 +4,7 @@ import { compareCatalogs } from '../src/core.ts'
 import baseline from '../examples/v1.json' with { type: 'json' }
 import candidate from '../examples/v2.json' with { type: 'json' }
 import examples from '../examples/calls.json' with { type: 'json' }
+import { Compare } from './Compare.tsx'
 import { Dispatch } from './Dispatch.tsx'
 import './style.css'
 
@@ -83,20 +84,24 @@ function Request({ index }: { index: number }) {
 
 function App() {
   const [dark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
-  const [dispatch, setDispatch] = useState(location.hash === '#dispatch')
+  const [hash, setHash] = useState(location.hash)
+  const dispatch = hash === '#dispatch'
+  const notebook = hash === '#notebook'
+  const compare = !dispatch && !notebook
   useEffect(() => {
-    const change = () => setDispatch(location.hash === '#dispatch')
+    const change = () => setHash(location.hash)
     window.addEventListener('hashchange', change)
     return () => window.removeEventListener('hashchange', change)
   }, [])
-  return <div className={dark ? 'app dark' : 'app'}>
+  return <div className={dark ? 'app dark' : 'app'} onDragOver={e => e.preventDefault()} onDrop={e => e.preventDefault()}>
     <header><div className="wrap">
       <Orbits mark /> MCP Observatory
-      <nav aria-label="Example server">
-        <a href="#notebook" aria-current={!dispatch ? 'page' : undefined}>Notebook</a>
+      <nav aria-label="Main">
+        <a href="#compare" aria-current={compare ? 'page' : undefined}>Compare</a>
+        <a href="#notebook" aria-current={notebook ? 'page' : undefined}>Notebook</a>
         <a href="#dispatch" aria-current={dispatch ? 'page' : undefined}>Dispatch</a>
       </nav>
-      <span className="mode">Offline demo</span>
+      <span className="mode">Local only</span>
       <button aria-label={'Switch to ' + (dark ? 'light' : 'dark') + ' theme'} onClick={() => setDark(!dark)}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
           {dark ? <><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></>
@@ -105,8 +110,8 @@ function App() {
       </button>
     </div></header>
     <main className="wrap">
-      {dispatch ? <Dispatch /> : <Notebook />}
-      <footer>Input validation only. All examples are fictional. No tools were executed.</footer>
+      {compare ? <Compare /> : dispatch ? <Dispatch /> : <Notebook />}
+      <footer>{compare ? 'Files stay in this tab. No uploads or tool execution.' : 'Input validation only. All examples are fictional. No tools were executed.'}</footer>
     </main>
   </div>
 }
