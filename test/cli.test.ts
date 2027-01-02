@@ -139,3 +139,20 @@ test('output widening blocks without changing call counts or exposing schema lit
   assert.doesNotMatch(text.stdout, /hidden|private/)
   assert.equal(run(...files.toReversed()).status, 0)
 })
+
+test('surface a capture context mismatch in both formats without changing the exit policy', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'labels-'))
+  t.after(() => rmSync(dir, { recursive: true }))
+  const files = ['privateOne', 'privateTwo'].map((context, i) => {
+    const file = join(dir, i + '.json')
+    writeFileSync(file, JSON.stringify({ tools: [], capture: { context } }))
+    return file
+  })
+  const text = run(...files)
+  const json = run(...files, '--json')
+  assert.equal(text.status, 0)
+  assert.equal(json.status, 0)
+  assert.match(text.stdout, /Context labels differ/)
+  assert.equal(JSON.parse(json.stdout).contextCheck.status, 'different')
+  assert.doesNotMatch(text.stdout + json.stdout, /private/)
+})

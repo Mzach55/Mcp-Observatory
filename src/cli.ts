@@ -35,6 +35,7 @@ function text(report: ReturnType<typeof compareCatalogs>) {
     summary.tools + (summary.tools === 1 ? ' tool' : ' tools') + '  ·  ' + summary.breaking + ' breaking  ·  ' + summary.review + ' for review',
     summary.checked ? summary.affected + ' of ' + summary.checked + ' checked calls newly rejected' : 'No calls checked',
   ]
+  if (report.contextCheck) lines.push(report.contextCheck.message)
   if (summary.affectedConsumers?.length) lines.push('Affected consumers  ' + summary.affectedConsumers.join(', '))
   for (const { tool, input, output } of report.relationships) {
     if (input === 'equivalent' && (!output || output === 'equivalent')) continue

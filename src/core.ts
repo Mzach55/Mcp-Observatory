@@ -1,4 +1,4 @@
-import { InputError, name, normalize, object, readCatalog, segment, validators } from './schema.ts'
+import { InputError, name, normalize, object, readCatalog, segment, validLabel, validators } from './schema.ts'
 import type { ObjectValue, Tool } from './schema.ts'
 import { compareSchema, same, union, type Relationship } from './compatibility.ts'
 import type { Compile } from './domains.ts'
@@ -92,6 +92,23 @@ function outcome(a: Check, b: Check) {
   return b.state === 'valid' ? 'accepted' : 'regression'
 }
 
+function contextLabel(catalog: unknown) {
+  if (object(catalog) && Object.hasOwn(catalog, 'capture') && object(catalog.capture) &&
+      Object.hasOwn(catalog.capture, 'context')) return catalog.capture.context
+}
+
+function checkContext(before: unknown, after: unknown) {
+  const a = contextLabel(before)
+  const b = contextLabel(after)
+  if (a === undefined && b === undefined) return
+  if (!validLabel(a) || !validLabel(b)) {
+    return { status: 'unknown', message: 'Context labels are missing or invalid. Check permissions and configuration.' }
+  }
+  return a === b
+    ? { status: 'matching', message: 'Context labels match. Actual permissions and configuration are unverified.' }
+    : { status: 'different', message: 'Context labels differ. Check permissions and configuration before attributing changes to a release.' }
+}
+
 export function compareCatalogs(baseline: unknown, candidate: unknown, recorded: unknown = []) {
   const validation = validators()
   const relationships: Comparison[] = []
@@ -113,7 +130,7 @@ export function compareCatalogs(baseline: unknown, candidate: unknown, recorded:
       throw new InputError('Call #' + (i + 1) + ' needs a name and an arguments object')
     }
     const { consumer } = record
-    if (consumer !== undefined && (typeof consumer !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(consumer))) {
+    if (consumer !== undefined && !validLabel(consumer)) {
       throw new InputError('Call #' + (i + 1) + ' needs a consumer ID of 1–64 letters, digits, dots, underscores or hyphens starting with a letter or digit')
     }
     const baseline = check(a.get(record.name), record.arguments)
@@ -130,5 +147,6 @@ export function compareCatalogs(baseline: unknown, candidate: unknown, recorded:
     affected: calls.filter(c => c.status === 'regression').length,
     ...(calls.some(c => c.consumer) && { affectedConsumers: [...affectedConsumers].sort() }),
   }
-  return { version: 1, summary, findings, calls, relationships }
+  const contextCheck = checkContext(baseline, candidate)
+  return { version: 1, summary, findings, calls, relationships, ...(contextCheck && { contextCheck }) }
 }

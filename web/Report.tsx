@@ -176,7 +176,7 @@ function ConsumerImpact({ calls, initialTool }: { calls: Call[], initialTool: st
 }
 
 export function ReportView({ result, files, changeFiles }: { result: Comparison, files: Sources, changeFiles: () => void }) {
-  const { summary, calls } = result.report
+  const { summary, calls, contextCheck } = result.report
   const [url, setUrl] = useState('')
   const [focus, setFocus] = useState({ tool: '', id: 0 })
   const title = useRef<HTMLHeadingElement>(null)
@@ -204,6 +204,9 @@ export function ReportView({ result, files, changeFiles }: { result: Comparison,
       </div>
     </div>
     <p className="export-note">Exports include all findings, paths and consumer labels. Recorded arguments are omitted.</p>
+    {contextCheck && <p className="export-note" data-level={contextCheck.status === 'matching' ? undefined : 'review'}>
+      {contextCheck.message}
+    </p>}
     <div className="stats">
       <div><strong>{summary.tools}</strong>Tools</div>
       <div><strong className={summary.breaking ? 'error' : ''}>{summary.breaking}</strong>Breaking</div>

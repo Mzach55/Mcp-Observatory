@@ -138,3 +138,20 @@ test('an optional dispatch flag becomes mandatory, then passes after migration',
   assert.deepEqual(result.calls.map(c => c.status), ['regression', 'accepted'])
   assert.equal(compareCatalogs(after, after, [call({ express: false })]).summary.affected, 0)
 })
+
+test('context is advisory, exact and never reproduced in comparison evidence', () => {
+  const before = { ...v1, capture: { context: 'test-A' } }
+  const original = compareCatalogs(v1, v2, calls)
+  assert.equal('contextCheck' in original, false)
+  for (const [value, expected] of [
+    ['test-A', 'matching'], ['test-a', 'different'], ['test-B', 'different'],
+    [undefined, 'unknown'], ['bad label', 'unknown'], [false, 'unknown'],
+  ] as const) {
+    const after = value === undefined ? v2 : { ...v2, capture: { context: value } }
+    const { contextCheck, ...report } = compareCatalogs(before, after, calls)
+    assert.equal(contextCheck?.status, expected)
+    assert.deepEqual(report, original)
+    assert.doesNotMatch(JSON.stringify(contextCheck), /test-A|test-a|test-B|bad label/)
+  }
+  assert.equal(compareCatalogs(v1, before).contextCheck?.status, 'unknown')
+})
