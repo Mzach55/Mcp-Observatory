@@ -14,11 +14,14 @@
     "verify:webkit": "npm test && npm run build && playwright-core install --no-remove webkit && node test/browser.ts webkit"
   },
   "dependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
     "ajv": "^8.21.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@modelcontextprotocol/server": "^2.6.0",
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

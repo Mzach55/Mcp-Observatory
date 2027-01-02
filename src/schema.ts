@@ -40,6 +40,10 @@ export function name(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0 && value.length <= 128
 }
 
+export function validLabel(value: unknown): value is string {
+  return typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(value)
+}
+
 // Sort a copy so Ajv's first diagnostic is independent of JSON member order.
 export function normalize(data: unknown, label: string) {
   let budget = 20000
